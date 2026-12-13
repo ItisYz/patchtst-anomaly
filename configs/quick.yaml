@@ -1,0 +1,40 @@
+# 快速验证用的小配置（约 1/5 的训练成本，CPU 上几十秒可跑完）
+#   python -m patchtst_anomaly demo --config configs/quick.yaml
+
+data:
+  n_channels: 5
+  length_train: 4320          # 3 天
+  length_val: 1440            # 1 天
+  length_test: 7200           # 5 天
+  seasonal_periods: [1440]
+  seasonal_harmonics: [3]
+  anomaly_rate: 0.04
+  min_anomalies: 6
+  max_anomalies: 10
+  context_len: 192
+
+model:
+  patch_len: 16
+  patch_stride: 8
+  d_model: 64
+  n_heads: 4
+  n_layers: 2
+  d_ff: 128
+  dropout: 0.05
+
+train:
+  epochs: 8
+  batch_size: 64
+  lr: 2.0e-3
+  early_stopping_patience: 4
+
+score:
+  stride: 24
+  smooth_window: 3
+  threshold_method: "quantile"
+  threshold_quantile: 0.99
+
+output:
+  run_name: "quick"
+  save_embeddings: false
+  export_torchscript: false

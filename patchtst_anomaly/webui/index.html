@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PatchTST 异常检测 Lab</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="bg-glow"></div>
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo">P</div>
+      <div class="brand-text">
+        <h1>PatchTST 异常检测 Lab</h1>
+        <p>Patching · Patch Embedding · Transformer · 重构误差打分</p>
+      </div>
+    </div>
+    <div class="top-right">
+      <span id="env-badge" class="badge badge-muted">检测环境…</span>
+      <button id="btn-refresh-env" class="btn btn-ghost btn-sm" title="重新探测 Python 与 torch">重新检测</button>
+      <a class="btn btn-ghost btn-sm" href="https://arxiv.org/abs/2211.14730" target="_blank" rel="noreferrer">论文</a>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- ============================ 左侧配置 ============================ -->
+    <aside class="side">
+      <section class="card">
+        <div class="card-head">
+          <h2>运行配置</h2>
+          <span id="preset-eta" class="muted-sm">—</span>
+        </div>
+
+        <label class="field">
+          <span>Python 解释器 <em>（需要有 torch）</em></span>
+          <select id="sel-python"></select>
+          <small id="python-hint" class="hint"></small>
+        </label>
+
+        <div class="field">
+          <span>预设</span>
+          <div id="presets" class="presets"></div>
+        </div>
+
+        <div class="grid2">
+          <label class="field"><span>epochs</span><input id="in-epochs" type="number" min="1" max="80" value="18" /></label>
+          <label class="field"><span>通道数</span><input id="in-channels" type="number" min="1" max="32" value="8" /></label>
+        </div>
+
+        <div class="grid2">
+          <label class="field">
+            <span>阈值策略</span>
+            <select id="in-threshold">
+              <option value="quantile">分位数（推荐）</option>
+              <option value="pot">POT 极值</option>
+              <option value="best_f1">best-F1（需标签）</option>
+              <option value="none">不判定</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>通道聚合</span>
+            <select id="in-aggregation">
+              <option value="max">max</option>
+              <option value="mean">mean</option>
+              <option value="topk">topk</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>阈值分位数 <b id="v-quantile">0.995</b></span>
+          <input id="in-quantile" type="range" min="0.98" max="0.999" step="0.001" value="0.995" />
+        </label>
+
+        <label class="field">
+          <span>异常注入比例 <b id="v-rate">3.0%</b></span>
+          <input id="in-rate" type="range" min="0.005" max="0.08" step="0.005" value="0.03" />
+        </label>
+
+        <div class="grid2">
+          <label class="field"><span>平滑窗口</span><input id="in-smooth" type="number" min="1" max="31" value="5" /></label>
+          <label class="field"><span>随机种子</span><input id="in-seed" type="number" min="0" max="999999" value="42" /></label>
+        </div>
+
+        <button id="btn-run" class="btn btn-primary btn-block">
+          <span class="spinner hidden" id="run-spinner"></span>
+          <span id="run-label">开始训练</span>
+        </button>
+        <p id="run-hint" class="hint"></p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>已有运行</h2><span class="muted-sm" id="runs-count"></span></div>
+        <div class="row">
+          <select id="sel-run"></select>
+          <button id="btn-view" class="btn btn-ghost btn-sm">查看</button>
+        </div>
+        <small class="hint">CLI 跑出来的 <code>runs/*</code> 也能在这里直接打开</small>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>这套 demo 在做什么</h2></div>
+        <ol class="steps">
+          <li>在<b>干净数据</b>上训练模型重构自己</li>
+          <li>用<b>干净校准集</b>统计每个通道的误差分布</li>
+          <li>测试集重构误差 → z-score → 通道聚合 → 平滑</li>
+          <li>按目标误报率选阈值，输出指标 / 图 / 报告</li>
+        </ol>
+      </section>
+    </aside>
+
+    <!-- ============================ 右侧结果 ============================ -->
+    <section class="content">
+      <div id="progress-card" class="card progress-card hidden">
+        <div class="progress-head">
+          <div class="stage-wrap">
+            <span class="dot live"></span>
+            <span id="stage-name">准备中</span>
+            <span id="stage-pct" class="pct">0%</span>
+          </div>
+          <button id="btn-cancel" class="btn btn-ghost btn-sm">停止</button>
+        </div>
+        <div class="bar"><i id="progress-bar"></i></div>
+        <div id="stage-chips" class="chips"></div>
+        <pre id="log" class="log" aria-label="训练日志"></pre>
+      </div>
+
+      <div id="empty" class="card empty">
+        <div class="empty-inner">
+          <div class="empty-badge">PatchTST · AutoEncoder</div>
+          <h2>在浏览器里跑一次完整的异常检测</h2>
+          <p class="muted">
+            左侧选好配置，点「开始训练」。服务会调用你本机的 Python 子进程训练一个
+            PatchTST 自编码器，然后在当前页面展示指标、曲线、报警区间和完整报告。
+          </p>
+
+          <div class="flow">
+            <div class="flow-step"><b>①</b><span>干净数据<br />自监督重构</span></div>
+            <i>→</i>
+            <div class="flow-step"><b>②</b><span>逐点误差<br />z-score 校准</span></div>
+            <i>→</i>
+            <div class="flow-step"><b>③</b><span>通道聚合<br />阈值判定</span></div>
+            <i>→</i>
+            <div class="flow-step"><b>④</b><span>指标 / 图<br />Markdown 报告</span></div>
+          </div>
+
+          <p id="empty-hint" class="hint center"></p>
+        </div>
+      </div>
+
+      <div id="result" class="hidden">
+        <div class="run-head card">
+          <div class="run-title">
+            <span class="dot ok"></span>
+            <h2 id="run-name">—</h2>
+            <span id="run-meta" class="muted-sm"></span>
+          </div>
+          <div class="run-actions" id="downloads"></div>
+          <div id="run-facts" class="facts"></div>
+          <div id="run-note" class="note"></div>
+        </div>
+
+        <div id="metrics" class="metrics"></div>
+
+        <div class="card tabs-card">
+          <div class="tabs" id="tabs">
+            <button class="tab active" data-tab="overview">总览</button>
+            <button class="tab" data-tab="anomaly_cases">异常样本</button>
+            <button class="tab" data-tab="score_distribution">分数分布</button>
+            <button class="tab" data-tab="training_curves">训练曲线</button>
+            <button class="tab" data-tab="embeddings_pca">Embedding</button>
+            <button class="tab" data-tab="alerts">报警区间</button>
+            <button class="tab" data-tab="report">报告</button>
+          </div>
+          <div id="tab-panel" class="tab-panel"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

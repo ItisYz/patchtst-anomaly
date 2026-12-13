@@ -1,0 +1,110 @@
+# =============================================================================
+# PatchTST 异常检测 demo —— 默认配置
+# 修改后用：python -m patchtst_anomaly demo --config configs/default.yaml
+# 所有字段名与 patchtst_anomaly/config.py 中的 dataclass 一一对应。
+# =============================================================================
+
+data:
+  # ---------- 合成数据（demo 用；真实数据请用 `fit` 子命令）----------
+  n_channels: 8
+  length_train: 10080        # 训练段：7 天 @1min，干净无异常
+  length_val: 2880           # 验证/校准段：2 天，干净无异常
+  length_test: 20160         # 测试段：14 天，注入异常
+  freq: "1min"
+  start: "2024-01-01 00:00:00"
+
+  # 季节性：主周期（分钟）+ 谐波个数 + 幅度
+  seasonal_periods: [1440, 10080]    # 日周期 + 周周期
+  seasonal_harmonics: [4, 3]
+  seasonal_amplitude: 2.0
+
+  # 通道相关性与噪声
+  channel_rank: 3            # 低秩载荷矩阵的秩（制造通道相关性）
+  ar_coef: 0.85
+  noise_std: 0.25
+  trend_scale: 0.02
+  positivity: 0.6            # 60% 通道为非负量（类似流量/吞吐）
+
+  # ---------- 异常注入 ----------
+  anomaly_rate: 0.03         # 目标异常点占比，用于推算异常条数
+  min_anomalies: 8
+  max_anomalies: 24
+  min_length: 8
+  max_length: 180
+  anomaly_types:
+    spike: 0.40              # 高频脉冲簇
+    level_shift: 0.25        # 均值平移
+    variance: 0.20           # 方差放大
+    pattern: 0.15            # 波形畸变
+  anomaly_channels: []       # 空 = 随机 1~3 个通道；也可写死，如 [0, 3]
+  spike_strength: 5.0        # 相对通道标准差的倍数
+  shift_strength: 3.0
+  var_ratio_range: [2.5, 5.0]
+
+  # ---------- 切分 ----------
+  context_len: 336           # 输入窗口 L（必须是 patch_len 的整数倍）
+  calib_ratio: 0.5           # 真实数据时，训练段尾部多少比例划给校准
+
+  # ---------- 真实数据（fit 子命令会覆盖）----------
+  csv_path: null
+  time_col: null
+  value_cols: null
+  label_col: null
+
+model:
+  patch_len: 24              # 每个 patch 的时间步数 P
+  patch_stride: 12           # patch 起点间隔 S（< P 即重叠，能提高逐点分辨率）
+  d_model: 128               # patch embedding 维度 / Transformer 隐层宽度
+  n_heads: 8
+  n_layers: 3
+  d_ff: 256
+  dropout: 0.10
+  attn_dropout: 0.0
+  activation: "gelu"
+  pre_norm: true
+  channel_independent: true  # PatchTST 核心设计：通道共享权重、独立编码
+  head_dropout: 0.0
+  use_embedding_norm: true
+
+train:
+  seed: 42
+  epochs: 40
+  batch_size: 64
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  grad_clip: 1.0
+  scheduler: "onecycle"      # onecycle / cosine / none
+  warmup_ratio: 0.1
+  smoothness_weight: 0.0     # 重构差分平滑正则，0 关闭
+  ema: true                  # 权重指数滑动平均，推理更稳
+  ema_decay: 0.999
+  early_stopping_patience: 12
+  num_workers: 0
+  amp: true                  # 仅 CUDA 生效
+  device: "auto"             # auto / cpu / cuda / mps
+  log_every: 0
+
+score:
+  stride: 28                 # 推理滑窗步长；< context_len 表示重叠拼接
+  aggregation: "max"         # 通道聚合：max / mean / topk
+  topk: 2
+  smooth_window: 5           # 分数平滑窗口（1 = 不平滑）
+  smooth_mode: "trailing"    # trailing（因果，可在线） / centered
+  threshold_method: "quantile"   # quantile / pot / best_f1 / none
+  threshold_quantile: 0.995      # 干净数据上 0.5% 误报率
+  pot_quantile: 0.98
+  pot_risk: 1.0e-3
+  pot_method: "mle"
+  threshold_source: "calib"  # best_f1 时用 calib 还是 test 的标签
+  point_adjust: true         # 是否额外报告 PA-F1
+  range_tolerance: 0
+  range_coverage: 0.6
+
+output:
+  out_dir: "runs"
+  run_name: "demo"
+  save_plots: true
+  save_predictions: true
+  save_embeddings: true
+  export_torchscript: true
+  dpi: 140

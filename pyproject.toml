@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "patchtst-anomaly"
+version = "0.1.0"
+description = "PatchTST 自编码器 · 多变量时间序列异常检测 demo（PyTorch）"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "patchtst-anomaly demo" }]
+keywords = ["pytorch", "transformer", "patchtst", "anomaly-detection", "time-series", "embedding"]
+dependencies = [
+    "torch>=2.0",
+    "numpy>=1.23",
+    "pandas>=1.5",
+    "matplotlib>=3.6",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+extra = ["scipy>=1.9", "tqdm>=4.65"]
+dev = ["pytest>=7.4", "scipy>=1.9"]
+
+[project.scripts]
+patchtst-anomaly = "patchtst_anomaly.cli:main"
+patchtst-anomaly-web = "patchtst_anomaly.web:main"
+
+[tool.setuptools]
+packages = ["patchtst_anomaly"]
+
+[tool.setuptools.package-data]
+patchtst_anomaly = ["webui/*.html", "webui/*.css", "webui/*.js"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = ["slow: 需要完整训练，可跳过 -m 'not slow'"]
+
+[tool.black]
+line-length = 110
+target-version = ["py39"]

@@ -1,0 +1,14 @@
+# 统一换行符：源码用 LF，Windows 脚本用 CRLF
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# 二进制
+*.png binary
+*.jpg binary
+*.pt binary
+*.npz binary
+*.ico binary
+
+# 数据文件按文本处理（便于 diff），但示例数据本身不进仓库
+*.csv text
