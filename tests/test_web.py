@@ -253,19 +253,18 @@ def test_view_and_job_endpoints(server):
     assert status == 404
 
 
-def test_run_rejects_without_torch(server):
-    import sys
-
+def test_run_rejects_broken_interpreter(server, tmp_path):
+    """解释器存在但跑不起来（不是 Python）时，应返回 503 而不是真的拉起训练。"""
+    fake = tmp_path / "not_python.exe"
+    fake.write_text("this is not a python interpreter", encoding="utf-8")
     status, _, body = _request(
         "POST",
         f"{server}/api/run",
-        {"python": sys.executable, "preset": "quick", "epochs": 1, "channels": 2},
+        {"python": str(fake), "preset": "quick", "epochs": 1, "channels": 2},
     )
     payload = json.loads(body)
-    # 测试环境没有 torch 时应返回 503；若碰巧装了 torch，则可能真的启动了任务（409/200）
-    assert status in {503, 409, 200}
-    if status == 503:
-        assert "torch" in payload["error"].lower() or "torch" in payload.get("hint", "").lower()
+    assert status == 503
+    assert "torch" in (payload.get("error", "") + payload.get("hint", "")).lower()
 
 
 def test_bad_payload(server):
